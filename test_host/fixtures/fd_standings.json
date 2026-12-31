@@ -1,0 +1,85 @@
+{
+ "filters": {
+  "season": "2026"
+ },
+ "area": {
+  "id": 2072,
+  "name": "England"
+ },
+ "competition": {
+  "id": 2021,
+  "code": "PL"
+ },
+ "season": {
+  "id": 1,
+  "startDate": "2026-08-21",
+  "endDate": "2027-05-23",
+  "currentMatchday": 18,
+  "winner": null
+ },
+ "standings": [
+  {
+   "stage": "REGULAR_SEASON",
+   "type": "TOTAL",
+   "group": null,
+   "table": [
+    {
+     "position": 1,
+     "team": {
+      "id": 57,
+      "name": "Arsenal FC",
+      "shortName": "Arsenal",
+      "tla": "ARS",
+      "crest": "https://crests.football-data.org/57.png"
+     },
+     "playedGames": 17,
+     "form": null,
+     "won": 11,
+     "draw": 5,
+     "lost": 1,
+     "points": 38,
+     "goalsFor": 29,
+     "goalsAgainst": 15,
+     "goalDifference": 14
+    },
+    {
+     "position": 2,
+     "team": {
+      "id": 65,
+      "name": "Manchester City FC",
+      "shortName": "Man City",
+      "tla": "MCI",
+      "crest": "https://crests.football-data.org/65.png"
+     },
+     "playedGames": 17,
+     "form": null,
+     "won": 10,
+     "draw": 4,
+     "lost": 3,
+     "points": 34,
+     "goalsFor": 33,
+     "goalsAgainst": 18,
+     "goalDifference": 15
+    },
+    {
+     "position": 3,
+     "team": {
+      "id": 64,
+      "name": "Liverpool FC",
+      "shortName": "Liverpool",
+      "tla": "LIV",
+      "crest": "https://crests.football-data.org/64.png"
+     },
+     "playedGames": 17,
+     "form": null,
+     "won": 9,
+     "draw": 5,
+     "lost": 3,
+     "goalsFor": 30,
+     "goalsAgainst": 20,
+     "goalDifference": 10
+    }
+   ]
+  }
+ ]
+}

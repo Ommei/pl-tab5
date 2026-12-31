@@ -1,0 +1,51 @@
+{
+ "id": 57,
+ "name": "Arsenal FC",
+ "shortName": "Arsenal",
+ "tla": "ARS",
+ "crest": "https://crests.football-data.org/57.png",
+ "address": "x",
+ "founded": 1886,
+ "venue": "v",
+ "squad": [
+  {
+   "id": 1,
+   "name": "David Raya",
+   "position": "Goalkeeper",
+   "dateOfBirth": "1995-09-15",
+   "nationality": "Spain"
+  },
+  {
+   "id": 2,
+   "name": "William Saliba",
+   "position": "Centre-Back",
+   "dateOfBirth": "2001-03-24",
+   "nationality": "France"
+  },
+  {
+   "id": 3,
+   "name": "Martin \u00d8degaard",
+   "position": "Attacking Midfield",
+   "dateOfBirth": "1998-12-17",
+   "nationality": "Norway"
+  },
+  {
+   "id": 4,
+   "name": "Bukayo Saka",
+   "position": "Right Winger",
+   "dateOfBirth": "2001-09-05",
+   "nationality": "England"
+  },
+  {
+   "id": 5,
+   "name": null,
+   "position": null,
+   "dateOfBirth": "x",
+   "nationality": null
+  }
+ ],
+ "coach": {
+  "id": 1,
+  "name": "c"
+ }
+}

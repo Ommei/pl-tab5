@@ -1,0 +1,114 @@
+{
+ "filters": {
+  "season": "2026"
+ },
+ "resultSet": {
+  "count": 2,
+  "first": "2026-12-27",
+  "last": "2026-12-30",
+  "played": 1
+ },
+ "competition": {
+  "id": 2021
+ },
+ "matches": [
+  {
+   "area": {
+    "id": 2072
+   },
+   "competition": {
+    "id": 2021
+   },
+   "season": {
+    "id": 1,
+    "currentMatchday": 18
+   },
+   "id": 537001,
+   "utcDate": "2026-12-27T19:00:00Z",
+   "status": "FINISHED",
+   "matchday": 17,
+   "stage": "REGULAR_SEASON",
+   "group": null,
+   "lastUpdated": "2026-12-28T00:20:00Z",
+   "homeTeam": {
+    "id": 354,
+    "name": "Crystal Palace FC",
+    "shortName": "Crystal Palace",
+    "tla": "CRY",
+    "crest": "https://crests.football-data.org/354.png"
+   },
+   "awayTeam": {
+    "id": 57,
+    "name": "Arsenal FC",
+    "shortName": "Arsenal",
+    "tla": "ARS",
+    "crest": "https://crests.football-data.org/57.png"
+   },
+   "score": {
+    "winner": null,
+    "duration": "REGULAR",
+    "fullTime": {
+     "home": 1,
+     "away": 1
+    },
+    "halfTime": {
+     "home": null,
+     "away": null
+    }
+   },
+   "odds": {
+    "msg": "x"
+   },
+   "referees": []
+  },
+  {
+   "area": {
+    "id": 2072
+   },
+   "competition": {
+    "id": 2021
+   },
+   "season": {
+    "id": 1,
+    "currentMatchday": 18
+   },
+   "id": 537002,
+   "utcDate": "2026-12-30T19:30:00Z",
+   "status": "TIMED",
+   "matchday": 18,
+   "stage": "REGULAR_SEASON",
+   "group": null,
+   "lastUpdated": "2026-12-28T00:20:00Z",
+   "homeTeam": {
+    "id": 63,
+    "name": "Fulham FC",
+    "shortName": "Fulham",
+    "tla": "FUL",
+    "crest": "https://crests.football-data.org/63.png"
+   },
+   "awayTeam": {
+    "id": 57,
+    "name": "Arsenal FC",
+    "shortName": "Arsenal",
+    "tla": "ARS",
+    "crest": "https://crests.football-data.org/57.png"
+   },
+   "score": {
+    "winner": null,
+    "duration": "REGULAR",
+    "fullTime": {
+     "home": null,
+     "away": null
+    },
+    "halfTime": {
+     "home": null,
+     "away": null
+    }
+   },
+   "odds": {
+    "msg": "x"
+   },
+   "referees": []
+  }
+ ]
+}

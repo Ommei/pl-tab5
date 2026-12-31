@@ -1,0 +1,12 @@
+.pio/
+.vscode/
+include/secrets.h
+test_host/build/
+test_host/.venv/
+sim/third_party/
+sim/build/
+sim/shots/
+sim/data/logos/
+dist/
+# 署名の秘密の鍵は、置き間違えてもコミットしない
+*.pem
