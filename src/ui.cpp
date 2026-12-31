@@ -356,24 +356,34 @@ const uint16_t C_KEY = 0x0821;  // 透明として扱う色
 
 int logoRadius(int size) { return size >= 100 ? size / 2 + 12 : size / 2 + (size >= 40 ? 3 : 0); }
 
+// 直前に展開した元画像を1枚だけ取っておく。同じチームを別の大きさで続けて作るとき、PNGの展開（約25ms）を繰り返さない
+M5Canvas gLogoSrc;
+std::string gLogoSrcKey;
+
 LogoSprite* makeLogo(const std::string& key, int size) {
   const std::string ck = key + ":" + std::to_string(size);
   auto it = gLogoCache.find(ck);
   if (it != gLogoCache.end()) return &it->second;
-  const uint8_t* p = nullptr;
-  size_t n = 0;
-  if (!store::logo(key, p, n) || n < 24) return nullptr;
-  // PNGの先頭から画像の大きさを読む
-  const int w = (p[16] << 24) | (p[17] << 16) | (p[18] << 8) | p[19];
-  const int h = (p[20] << 24) | (p[21] << 16) | (p[22] << 8) | p[23];
-  if (w < 8 || h < 8 || w > 600 || h > 600 || gLogoCache.size() >= 120) return nullptr;
-
-  M5Canvas src;
-  src.setPsram(true);
-  src.setColorDepth(16);
-  if (!src.createSprite(w, h)) return nullptr;
-  src.fillSprite(C_BADGE);
-  src.drawPng(p, n, 0, 0);
+  if (gLogoCache.size() >= 400) return nullptr;
+  if (gLogoSrcKey != key || !gLogoSrc.getBuffer()) {
+    const uint8_t* p = nullptr;
+    size_t n = 0;
+    if (!store::logo(key, p, n) || n < 24) return nullptr;
+    // PNGの先頭から画像の大きさを読む
+    const int pw = (p[16] << 24) | (p[17] << 16) | (p[18] << 8) | p[19];
+    const int ph = (p[20] << 24) | (p[21] << 16) | (p[22] << 8) | p[23];
+    if (pw < 8 || ph < 8 || pw > 600 || ph > 600) return nullptr;
+    gLogoSrcKey.clear();
+    gLogoSrc.deleteSprite();
+    gLogoSrc.setPsram(true);
+    gLogoSrc.setColorDepth(16);
+    if (!gLogoSrc.createSprite(pw, ph)) return nullptr;
+    gLogoSrc.fillSprite(C_BADGE);
+    gLogoSrc.drawPng(p, n, 0, 0);
+    gLogoSrcKey = key;
+  }
+  const int w = gLogoSrc.width(), h = gLogoSrc.height();
+  const uint16_t* sbuf = static_cast<const uint16_t*>(gLogoSrc.getBuffer());  // 上位バイトが先の16ビット色
 
   LogoSprite ls;
   ls.r = logoRadius(size);
@@ -396,7 +406,8 @@ LogoSprite* makeLogo(const std::string& key, int size) {
       int sr = 0, sg = 0, sb = 0, cnt = 0;
       for (int y = y0; y < y1 && y < h; ++y)
         for (int x = x0; x < x1 && x < w; ++x) {
-          const uint16_t c = src.readPixel(x, y);
+          const uint16_t raw = sbuf[y * w + x];
+          const uint16_t c = static_cast<uint16_t>((raw >> 8) | (raw << 8));
           sr += (c >> 11) & 31;
           sg += (c >> 5) & 63;
           sb += c & 31;
@@ -411,10 +422,30 @@ LogoSprite* makeLogo(const std::string& key, int size) {
   return &gLogoCache.emplace(ck, ls).first->second;
 }
 
+// 手が空いている間に、一覧で使う大きさのアイコンを先に作っておく（順位表・日程・設定を初めて開くときに待たせない）。
+// 1回に1枚だけ作り、作ったら true。すべてそろっていれば false
+bool gLogoWarm = true;  // まだ作っていないものがあるかもしれない
+bool logoWarmStep() {
+  if (!gLogoWarm) return false;
+  static const int kSizes[] = {34, 44, 26, 30, 24};  // 順位表、設定と日程、日程とリプレイ、ホーム、チーム
+  for (const pl::Team& t : d.teams.data) {
+    const std::string key = t.logoKey();
+    for (int size : kSizes) {
+      if (gLogoCache.count(key + ":" + std::to_string(size))) continue;
+      if (makeLogo(key, size)) return true;
+      break;  // このチームの画像はまだ届いていない
+    }
+  }
+  gLogoWarm = false;  // ひととおり済んだ。データが変わったら、もう一度確かめる
+  return false;
+}
+
 // 縮小済みのアイコンをすべて捨てる（リーグを切り替えたとき。使うチームが入れ替わるため）
 void clearLogoCache() {
   for (auto& kv : gLogoCache) delete kv.second.cv;
   gLogoCache.clear();
+  gLogoSrcKey.clear();
+  gLogoWarm = true;
 }
 
 // アイコンを描く。まだ取得できていなければ丸だけを描く。
@@ -606,7 +637,8 @@ void drawBattery(int x, int cy) {
 }
 
 void drawChrome(const std::string& noteText) {
-  g->fillRect(0, 0, W, H, bgAt(0));
+  // 上の帯の部分はすぐあとで塗るので、その下だけ塗る（外付けメモリへの書き込みは遅く、全面だと約30msかかる）
+  g->fillRect(0, TOP, W, H - TOP, bgAt(0));
   // 右側に斜めの帯を2本、うっすらと入れる
   auto band = [&](int x0, int w, int pct) {
     const int x1 = x0 - 260;
@@ -3701,17 +3733,32 @@ void rpEventOverlay(const pl::MatchReplay& m, const pl::Play& p) {
 
 // 動いているもの: いま見せているシュート（選手が持ち場から打つ位置へ動き、ボールが飛ぶ）と、その説明
 void rpOverlay(const pl::MatchReplay& m) {
-  if (!gRp.playing && !gRp.endMs && !gRpScrub && gRp.shown == 0 && gRp.t <= 0) {
-    // まだ始めていない: ピッチの中央に再生の印を出す（ピッチか「再生」を押すと始まる）
+  // 操作はピッチを押すだけ（ボタンは置かない）。始める前と終わったあとは、中央に再生の印を出す
+  const bool fresh = !gRp.playing && !gRp.endMs && !gRpScrub && gRp.shown == 0 && gRp.t <= 0;
+  if (fresh || (gRp.endMs && !gRpScrub)) {
     const int cx = RP_PX + RP_PW / 2, cy = RP_PY + RP_PH / 2;
+    const char* label = fresh ? "押すと再生します" : "押すと最初から再生します";
+    const int lw = textW(label, J20) + 36;
     clipTo(RP_PX, RP_PY, RP_PW, RP_PH);
     g->fillSmoothCircle(cx, cy - 10, 50, mix(C_DARK, C_CARD, 35));
     g->fillSmoothCircle(cx, cy - 10, 44, C_ACCENT);
+    clipTo(RP_PX, RP_PY, RP_PW, RP_PH);  // なめらかな丸のあとは、描ける範囲を指定し直す
     g->fillTriangle(cx - 13, cy - 32, cx - 13, cy + 12, cx + 24, cy - 10, C_DARK);
-    g->fillRect(cx - 110, cy + 50, 220, 34, mix(C_DARK, C_CARD, 35));
-    text("押すと再生します", cx, cy + 67, J20, C_TEXT, Datum::middle_center);
+    g->fillRect(cx - lw / 2, cy + 50, lw, 34, mix(C_DARK, C_CARD, 35));
+    text(label, cx, cy + 67, J20, C_TEXT, Datum::middle_center);
     clipReset();
     return;
+  }
+  if (!gRp.playing && !gRpScrub) {
+    // 途中で止めている: ピッチの上のほうに小さく知らせる
+    const int cx = RP_PX + RP_PW / 2, y = RP_PY + 14;
+    const char* label = "一時停止中  押すと再開します";
+    const int lw = textW(label, J20) + 36;
+    clipTo(RP_PX, RP_PY, RP_PW, RP_PH);
+    g->fillRect(cx - lw / 2, y, lw, 34, mix(C_DARK, C_CARD, 35));
+    g->fillRect(cx - lw / 2, y, 4, 34, C_ACCENT);
+    text(label, cx, y + 17, J20, C_TEXT, Datum::middle_center);
+    clipReset();
   }
   if (gRp.scene < 0 || gRp.scene >= static_cast<int>(m.plays.size())) return;
   const pl::Play& p = m.plays[gRp.scene];
@@ -3962,7 +4009,7 @@ void rpHeader(const pl::MatchReplay& m, bool buttons) {
   }
   int hs, as;
   rpScore(m, hs, as);
-  const int cx = 612;
+  const int cx = 804;  // 左の試合の札と右端のあいだの中央
   // スコア: 点が入った側の数字は、古い数字が上へ抜けて、新しい数字が下から入る（入れたチームの色から白へ）
   const uint32_t sa = lgfx::millis() - gRp.scoreAt;
   const bool flip = gRp.scoreAt && sa < kRpScoreMs && !gRp.frozen;
@@ -3985,13 +4032,6 @@ void rpHeader(const pl::MatchReplay& m, bool buttons) {
   logo(m.awayEspnId, 40, cx + 84, CY + 10);
   strCell(m.home, Ph{"--", "--", C_DIM}, cx - 84 - 52 - 110, CY, 110, RP_HH, 2, rpColor(m, 0), 2);
   strCell(m.away, Ph{"--", "--", C_DIM}, cx + 84 + 52, CY, 110, RP_HH, 2, rpColor(m, 1), 0);
-  const bool ended = gRp.endMs != 0;
-  button(W - MX - 30 - 150, CY + 8, 150, RP_HH - 16, "最初から", false, []() { rpRestart(); }, J24);
-  button(W - MX - 30 - 150 - 8 - 150, CY + 8, 150, RP_HH - 16, gRp.playing && !ended ? "一時停止" : "再生", gRp.playing && !ended, []() {
-    if (gRp.endMs) rpRestart();
-    else gRp.playing = !gRp.playing;
-    gRp.panelDirty = true;
-  }, J24);
   if (!buttons) gBtns.resize(btn0);  // 一部だけ描き直すときは、ボタンを二重に登録しない
   gRp.headDirty = false;
 }
@@ -4245,7 +4285,7 @@ bool rpAdvance(const pl::MatchReplay& m, uint32_t nowMs) {
     }
     return false;
   }
-  if (gRp.endMs) return false;  // 終わったら止めたままにする（「再生」か「最初から」でもう一度）
+  if (gRp.endMs) return false;  // 終わったら止めたままにする（ピッチを押すと最初からもう一度）
   gRp.t += static_cast<float>(dt) * kRpSpeed / 1000.0f;
   while (gRp.shown < n && static_cast<float>(m.plays[gRp.shown].t) <= gRp.t) {
     const pl::Play& p = m.plays[gRp.shown];
@@ -4261,6 +4301,7 @@ bool rpAdvance(const pl::MatchReplay& m, uint32_t nowMs) {
   }
   if (gRp.t >= static_cast<float>(m.total)) {
     gRp.endMs = nowMs | 1;
+    gDirty = true;  // 中央に「最初から」の印を出す
     return true;
   }
   return false;
@@ -4360,10 +4401,11 @@ void drawReplay() {
   rpOverlay(*m);
   rpPanel(*m);
   rpTimeline(*m);
-  // ピッチを押すと、一時停止と再開
+  // ピッチを押すと、再生と一時停止。最後まで行ったあとは、最初からもう一度
   gBtns.push_back({RP_PX, RP_PY, RP_PW, RP_PH, []() {
-                     if (gRp.endMs) return;
-                     gRp.playing = !gRp.playing;
+                     if (gRp.endMs) rpRestart();
+                     else gRp.playing = !gRp.playing;
+                     gRp.panelDirty = true;
                    }});
 }
 
@@ -4994,6 +5036,7 @@ void loop() {
     const int before = d.league;
     store::snapshot(d);
     if (d.league != before) clearLogoCache();  // リーグが変わったら、縮小済みのアイコンを作り直す
+    gLogoWarm = true;  // 新しく届いたアイコンがあるかもしれない
     gDirty = true;
   }
   pollWifi();
@@ -5028,9 +5071,10 @@ void loop() {
       // 手が空いている間に、見えていない方の表示用メモリも今の画面にそろえておく（次のスクロールを待たせない）
       composeToPanel(panelBack());
       gPanelStale = false;
-    } else if (gScroll.on && gList.ok) {
+    } else if (gScroll.on && gList.ok && listRender(0, gList.rows - 1, 1)) {
       // まだ描いていない行を1つずつ先に描いておく（スクロールしたときに待たせない）
-      listRender(0, gList.rows - 1, 1);
+    } else {
+      logoWarmStep();
     }
   }
 }
