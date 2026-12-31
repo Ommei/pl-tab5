@@ -2714,7 +2714,7 @@ void drawUpdate() {
       break;
     case UpdatePhase::Available:
       text("新しい版 " + gUpd.latest + " があります", CM, my, J40, C_ACCENT, Datum::middle_center);
-      text("数分かかります。途中で1分ほど画面が消え、終わると自動で再起動します。", CM, ny, J24, C_TEXT, Datum::middle_center);
+      text("1〜2分かかります。途中で20秒ほど画面が消え、終わると自動で再起動します。", CM, ny, J24, C_TEXT, Datum::middle_center);
       text("Wi-Fiの設定、APIキー、お気に入りはそのまま残ります。", CM, ny + 40, J24, C_DIM, Datum::middle_center);
       button(CM - 40 - bw, by, bw, bh, "あとで", false, []() { gMode = M_NORMAL; }, J28);
       button(CM + 40, by, bw, bh, "更新する", true, []() { store::updateStart(); }, J28);
@@ -2730,7 +2730,7 @@ void drawUpdate() {
     }
     case UpdatePhase::Writing:
       text("本体に書き込みます", CM, my, J40, C_ACCENT, Datum::middle_center);
-      text("書き込みの間、1分ほど画面が消えます。故障ではありません。", CM, ny, J24, C_TEXT, Datum::middle_center);
+      text("書き込みの間、20秒ほど画面が消えます。故障ではありません。", CM, ny, J24, C_TEXT, Datum::middle_center);
       text("終わると画面が戻り、自動で再起動します。", CM, ny + 40, J24, C_DIM, Datum::middle_center);
       text("電源を切らないでください。", CM, by + 34, J24, C_WARN, Datum::middle_center);
       break;
