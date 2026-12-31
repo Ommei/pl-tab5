@@ -2674,7 +2674,8 @@ void openUpdate() {
   gDirty = true;
   store::updateInfo(gUpd);
   using store::UpdatePhase;
-  if (gUpd.phase != UpdatePhase::Available && gUpd.phase != UpdatePhase::Downloading && gUpd.phase != UpdatePhase::Done)
+  if (gUpd.phase != UpdatePhase::Available && gUpd.phase != UpdatePhase::Downloading && gUpd.phase != UpdatePhase::Writing &&
+      gUpd.phase != UpdatePhase::Done)
     store::updateCheck();
   store::updateInfo(gUpd);
 }
@@ -2684,7 +2685,7 @@ void drawUpdate() {
   drawModalHeader("ソフトウェアの更新");
   store::updateInfo(gUpd);
   const UpdatePhase ph = gUpd.phase;
-  const bool busy = ph == UpdatePhase::Downloading || ph == UpdatePhase::Done;
+  const bool busy = ph == UpdatePhase::Downloading || ph == UpdatePhase::Writing || ph == UpdatePhase::Done;
   if (!busy) button(W - MX - 150, 14, 150, 48, "閉じる", false, []() { gMode = M_NORMAL; });
 
   const int cx = MX + 120, cw = CW - 240, cy = CY + 30, ch = 470;
@@ -2713,13 +2714,13 @@ void drawUpdate() {
       break;
     case UpdatePhase::Available:
       text("新しい版 " + gUpd.latest + " があります", CM, my, J40, C_ACCENT, Datum::middle_center);
-      text("更新には数分かかり、終わると自動で再起動します。", CM, ny, J24, C_TEXT, Datum::middle_center);
+      text("数分かかります。途中で1分ほど画面が消え、終わると自動で再起動します。", CM, ny, J24, C_TEXT, Datum::middle_center);
       text("Wi-Fiの設定、APIキー、お気に入りはそのまま残ります。", CM, ny + 40, J24, C_DIM, Datum::middle_center);
       button(CM - 40 - bw, by, bw, bh, "あとで", false, []() { gMode = M_NORMAL; }, J28);
       button(CM + 40, by, bw, bh, "更新する", true, []() { store::updateStart(); }, J28);
       break;
     case UpdatePhase::Downloading: {
-      text("新しい版 " + gUpd.latest + " を書き込んでいます", CM, my, J32, C_TEXT, Datum::middle_center);
+      text("新しい版 " + gUpd.latest + " を受信しています", CM, my, J32, C_TEXT, Datum::middle_center);
       const int bx = cx + 120, pw = cw - 240, py = ny + 4, pct = std::max(0, std::min(100, gUpd.percent));
       g->fillRect(bx, py, pw, 22, C_CARD2);
       g->fillRect(bx, py, pw * pct / 100, 22, C_ACCENT);
@@ -2727,6 +2728,12 @@ void drawUpdate() {
       text("電源を切らないでください。", CM, by + 34, J24, C_WARN, Datum::middle_center);
       break;
     }
+    case UpdatePhase::Writing:
+      text("本体に書き込みます", CM, my, J40, C_ACCENT, Datum::middle_center);
+      text("書き込みの間、1分ほど画面が消えます。故障ではありません。", CM, ny, J24, C_TEXT, Datum::middle_center);
+      text("終わると画面が戻り、自動で再起動します。", CM, ny + 40, J24, C_DIM, Datum::middle_center);
+      text("電源を切らないでください。", CM, by + 34, J24, C_WARN, Datum::middle_center);
+      break;
     case UpdatePhase::Done:
       text("更新が終わりました", CM, my, J40, C_ACCENT, Datum::middle_center);
       text("再起動します…", CM, ny, J24, C_TEXT, Datum::middle_center);
@@ -2740,15 +2747,45 @@ void drawUpdate() {
   }
 }
 
+// 書き込みの間は画面を消す（内蔵フラッシュへの書き込み中は、画面への絵の送り出しが途切れてちらつくため）
+bool gUpdDark = false;
+uint32_t gUpdWriteAt = 0;  // 書き込みの知らせを出した時刻（0 は書き込み中でない）
+void applyBrightness() {
+  const int64_t now = nowEpoch();
+  const int hour = now ? static_cast<int>(((now + 9 * 3600) / 3600) % 24) : 12;
+  const bool night = hour >= cfg::kNightFromHour && hour < cfg::kNightToHour;
+  M5.Display.setBrightness(gUpdDark ? 0 : night ? cfg::kBrightNight : cfg::kBrightDay);
+}
+void updateScreenPower(store::UpdatePhase ph) {
+  const uint32_t now = lgfx::millis();
+  if (ph == store::UpdatePhase::Writing) {
+    if (!gUpdWriteAt) gUpdWriteAt = now | 1;
+    if (!gUpdDark && now - gUpdWriteAt >= cfg::kUpdateNoticeMs) {
+      gUpdDark = true;
+      applyBrightness();
+    }
+  } else {
+    gUpdWriteAt = 0;
+    if (gUpdDark) {
+      gUpdDark = false;
+      applyBrightness();
+    }
+  }
+}
+
 // 更新画面を開いている間、進み具合を画面に反映する
 void pollUpdate() {
-  if (gMode != M_UPDATE) return;
+  if (gMode != M_UPDATE) {
+    if (gUpdDark || gUpdWriteAt) updateScreenPower(store::UpdatePhase::Idle);
+    return;
+  }
   const uint32_t now = lgfx::millis();
   if (static_cast<int32_t>(now - gUpdPollAt) < 0) return;
   gUpdPollAt = now + 300;
   store::UpdateInfo u;
   store::updateInfo(u);
   if (u.phase != gUpd.phase || u.percent != gUpd.percent) gDirty = true;
+  updateScreenPower(u.phase);
 }
 
 // APIキーの入力。Wi-Fiのパスワードと同じキーボードを使う。
@@ -5050,9 +5087,7 @@ void loop() {
     const int minute = static_cast<int>((now / 60) % 1440);
     if (minute != gLastMinute) {
       gLastMinute = minute;
-      const int hour = static_cast<int>(((now + 9 * 3600) / 3600) % 24);
-      const bool night = hour >= cfg::kNightFromHour && hour < cfg::kNightToHour;
-      M5.Display.setBrightness(night ? cfg::kBrightNight : cfg::kBrightDay);
+      applyBrightness();
       gDirty = true;
     }
   }

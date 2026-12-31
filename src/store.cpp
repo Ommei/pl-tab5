@@ -1341,6 +1341,13 @@ void updateProgress(int percent) {
   gUpd.percent = percent;
 }
 
+// 受信と照合が済み、書き込みを始める直前に呼ばれる。
+// 画面に知らせを出し、画面が消えるまで待ってから戻る（書き込みの間は画面がちらつくため、消しておく）
+void updateBeforeWrite() {
+  setUpdate(store::UpdatePhase::Writing);
+  vTaskDelay(pdMS_TO_TICKS(cfg::kUpdateNoticeMs + 800));
+}
+
 // ダウンロードして書き込み、成功したら再起動する（成功時は戻らない）
 void doUpdate() {
   using store::UpdatePhase;
@@ -1359,7 +1366,7 @@ void doUpdate() {
     setUpdate(UpdatePhase::Failed, "更新の署名を確認できない");
     return;
   }
-  if (!fetchFirmware(m.url.c_str(), m.size, m.sha256, updateProgress, err)) {
+  if (!fetchFirmware(m.url.c_str(), m.size, m.sha256, updateProgress, updateBeforeWrite, err)) {
     setUpdate(UpdatePhase::Failed, err);
     return;
   }

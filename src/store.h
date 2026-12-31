@@ -108,6 +108,7 @@ enum class UpdatePhase : uint8_t {
   UpToDate,
   Available,      // 新しい版がある
   Downloading,
+  Writing,        // 受信と照合が済み、本体に書き込んでいる（この間、画面を消す）
   Done,           // 書き込みが終わった（このあと再起動する）
   Failed,
 };
@@ -115,7 +116,7 @@ struct UpdateInfo {
   UpdatePhase phase = UpdatePhase::Idle;
   std::string current;  // 今の版の名前
   std::string latest;   // 新しい版の名前（Available 以降）
-  int percent = 0;      // ダウンロードの進み具合
+  int percent = 0;      // ダウンロードの進み具合（Downloading のとき）
   std::string error;    // Failed のときの理由
 };
 void updateInfo(UpdateInfo& out);

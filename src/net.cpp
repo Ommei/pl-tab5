@@ -4,6 +4,7 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_heap_caps.h>
 #include <mbedtls/ecdsa.h>
 #include <mbedtls/ecp.h>
 #include <mbedtls/sha256.h>
@@ -192,10 +193,10 @@ bool fetchBytes(const String& url, std::vector<uint8_t>& out, size_t maxLen) {
 }
 
 namespace {
-// ファームウェアを、受け取るそばから書き込み先の領域に書く。あわせてSHA-256を計算する。
+// ファームウェアをメモリにためながら、SHA-256を計算する（書き込みは、全体を照合してから）。
 class FirmwareSink : public Sink {
  public:
-  FirmwareSink(size_t size, void (*progress)(int)) : size_(size), progress_(progress) {
+  FirmwareSink(uint8_t* buf, size_t size, void (*progress)(int)) : buf_(buf), size_(size), progress_(progress) {
     mbedtls_sha256_init(&sha_);
     mbedtls_sha256_starts(&sha_, 0);
   }
@@ -205,11 +206,8 @@ class FirmwareSink : public Sink {
       failed_ = true;
       return 0;
     }
+    memcpy(buf_ + done_, data, len);
     mbedtls_sha256_update(&sha_, data, len);
-    if (Update.write(const_cast<uint8_t*>(data), len) != len) {
-      failed_ = true;
-      return 0;
-    }
     done_ += len;
     const int pct = static_cast<int>(done_ * 100ULL / size_);
     if (pct != lastPct_ && progress_) progress_(lastPct_ = pct);
@@ -221,6 +219,7 @@ class FirmwareSink : public Sink {
 
  private:
   mbedtls_sha256_context sha_;
+  uint8_t* buf_;
   size_t size_, done_ = 0;
   void (*progress_)(int);
   int lastPct_ = -1;
@@ -253,7 +252,7 @@ bool verifyUpdateSig(const pl::UpdateManifest& m) {
 }
 
 bool fetchFirmware(const String& url, size_t size, const uint8_t sha256[32], void (*progress)(int percent),
-                   const char*& err) {
+                   void (*beforeWrite)(), const char*& err) {
   err = "通信エラー";
   if (WiFi.status() != WL_CONNECTED) return false;
   if (!url.startsWith("https://")) {
@@ -293,37 +292,59 @@ bool fetchFirmware(const String& url, size_t size, const uint8_t sha256[32], voi
     http.end();
     return false;
   }
-  if (!Update.begin(size, U_FLASH)) {
-    err = "書き込みを始められない";
+  // 全体をいったん外付けメモリに受信する。受信しながら書き込むと、更新のあいだずっと画面がちらつく
+  uint8_t* buf = static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+  if (!buf) {
+    err = "メモリが足りない";
     http.end();
     return false;
   }
+  struct Free {
+    uint8_t* p;
+    ~Free() { heap_caps_free(p); }
+  } freeBuf{buf};
 
-  FirmwareSink sink(size, progress);
+  FirmwareSink sink(buf, size, progress);
   const int got = http.writeToStream(&sink);
   http.end();
+  client.stop();
   uint8_t hash[32] = {};
   sink.finish(hash);
-  bool ok = true;
   if (sink.failed()) {
-    err = sink.done() >= size ? "大きさが更新情報と違う" : "書き込みに失敗した";
-    ok = false;
-  } else if (got < 0 || sink.done() != size) {
-    err = "ダウンロードが途中で止まった";
-    ok = false;
-  } else if (memcmp(hash, sha256, 32) != 0) {
-    err = "中身が更新情報と一致しない";
-    ok = false;
-  }
-  if (!ok) {
-    Update.abort();  // 起動先は今の版のまま
+    err = "大きさが更新情報と違う";
     return false;
+  }
+  if (got < 0 || sink.done() != size) {
+    err = "ダウンロードが途中で止まった";
+    return false;
+  }
+  if (memcmp(hash, sha256, 32) != 0) {
+    err = "中身が更新情報と一致しない";
+    return false;
+  }
+  // ここまでは本体に何も書いていない。照合できたものだけを書き込む
+  if (beforeWrite) beforeWrite();
+  const uint32_t t0 = millis();
+  if (!Update.begin(size, U_FLASH)) {
+    err = "書き込みを始められない";
+    return false;
+  }
+  constexpr size_t kChunk = 64 * 1024;
+  for (size_t off = 0; off < size; off += kChunk) {
+    const size_t n = std::min(kChunk, size - off);
+    if (Update.write(buf + off, n) != n) {
+      err = "書き込みに失敗した";
+      Update.abort();  // 起動先は今の版のまま
+      return false;
+    }
+    delay(1);  // ほかの処理に順番を回す
   }
   // ここで初めて、次回の起動先を新しい版に切り替える（中身がこの機種用でなければ失敗する）
   if (!Update.end(true)) {
     err = "この本体用のファームウェアではない";
     return false;
   }
+  log_i("firmware written: %u bytes, %u ms", static_cast<unsigned>(size), static_cast<unsigned>(millis() - t0));
   err = "";
   return true;
 }
