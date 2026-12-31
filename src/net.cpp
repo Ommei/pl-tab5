@@ -76,6 +76,12 @@ void setupHttp(HTTPClient& http) {
   http.setUserAgent("pl-tab5/1.0");
 }
 
+// 案内（リダイレクト）は自前でたどる。HTTPClient に任せると、別のサーバーへ接続し直すときに
+// 証明書の一覧が外れて接続できない。案内先は https のみ、最大 kMaxHops 回
+const char* kLocation[] = {"Location"};
+constexpr int kMaxHops = 5;
+bool isRedirect(int code) { return code == 301 || code == 302 || code == 303 || code == 307 || code == 308; }
+
 constexpr size_t kMaxJsonBytes = 6 * 1024 * 1024;  // 応答の上限（いちばん大きいFPLの一覧で約2MB）
 }  // namespace
 
@@ -93,18 +99,28 @@ pl::Status fetchJson(const String& url, const char* headerName, const char* head
   setupHttp(http);
   // 置き場所が別のサーバーへ案内することがある（GitHubのリリースなど）。
   // APIキーを付ける通信では従わない: 案内先にキーを送ってしまわないため
-  if (!(headerName && headerValue && *headerValue)) {
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setRedirectLimit(5);
-  }
+  const bool withKey = headerName && headerValue && *headerValue;
+  String cur = url;
+  int hops = 0;
   const uint32_t t0 = millis();
   int code = 0;
   // 接続に失敗することがたまにあるので、1回だけすぐにやり直す（証明書を確認できないときはやり直さない）
   for (int attempt = 0; attempt < 2; ++attempt) {
-    if (!http.begin(client, url)) return pl::Status::NetworkError;
-    if (headerName && headerValue && *headerValue) http.addHeader(headerName, headerValue);
+    useCaBundle(client);  // 接続し直すたびに付け直す（切断すると外れるため）
+    if (!http.begin(client, cur)) return pl::Status::NetworkError;
+    http.collectHeaders(kLocation, 1);
+    if (withKey) http.addHeader(headerName, headerValue);
     code = http.GET();
     httpCode = code;
+    if (!withKey && isRedirect(code)) {
+      const String next = http.header("Location");
+      http.end();
+      client.stop();
+      if (++hops > kMaxHops || !next.startsWith("https://")) return pl::Status::HttpError;
+      cur = next;
+      attempt = -1;
+      continue;
+    }
     if (code > 0) break;
     const bool cert = certRejected(client);
     char msg[80] = "";
@@ -245,14 +261,26 @@ bool fetchFirmware(const String& url, size_t size, const uint8_t sha256[32], voi
     return false;
   }
   WiFiClientSecure client;
-  useCaBundle(client);
   HTTPClient http;
   setupHttp(http);
   // 置き場所が別のサーバーへ案内することがある（GitHubなど）。案内先も https で、証明書を検証する
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  http.setRedirectLimit(5);
-  if (!http.begin(client, url)) return false;
-  const int code = http.GET();
+  String cur = url;
+  int code = 0;
+  for (int hops = 0;; ++hops) {
+    useCaBundle(client);
+    if (!http.begin(client, cur)) return false;
+    http.collectHeaders(kLocation, 1);
+    code = http.GET();
+    if (!isRedirect(code)) break;
+    const String next = http.header("Location");
+    http.end();
+    client.stop();
+    if (hops >= kMaxHops || !next.startsWith("https://")) {
+      err = "置き場所にファイルが無い";
+      return false;
+    }
+    cur = next;
+  }
   if (code != HTTP_CODE_OK) {
     if (code <= 0 && certRejected(client)) err = "接続先の証明書を確認できない";
     else if (code > 0) err = "置き場所にファイルが無い";
