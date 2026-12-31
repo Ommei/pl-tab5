@@ -91,6 +91,12 @@ pl::Status fetchJson(const String& url, const char* headerName, const char* head
   useCaBundle(client);
   HTTPClient http;
   setupHttp(http);
+  // 置き場所が別のサーバーへ案内することがある（GitHubのリリースなど）。
+  // APIキーを付ける通信では従わない: 案内先にキーを送ってしまわないため
+  if (!(headerName && headerValue && *headerValue)) {
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    http.setRedirectLimit(5);
+  }
   const uint32_t t0 = millis();
   int code = 0;
   // 接続に失敗することがたまにあるので、1回だけすぐにやり直す（証明書を確認できないときはやり直さない）

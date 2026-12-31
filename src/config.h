@@ -44,8 +44,10 @@ constexpr unsigned kLiveStaleSec = 180;  // これより古いライブ情報は
 // 版を上げるときは kFwVersion を1つ増やし、kFwName を書き換える。手順は docs/update.md。
 constexpr int kFwVersion = 1;
 constexpr const char* kFwName = "1.0.0";
-// 更新情報（JSON）の置き場所。https のみ。空のままなら更新機能は「未設定」と表示して何もしない。
-constexpr const char* kUpdateUrl = "";
+// 更新情報（JSON）の置き場所。https のみ。空にすると更新機能は「未設定」と表示して何もしない。
+// GitHub のリリースの「最新版」を指す。新しいリリースを公開すると、ここが自動でその版に切り替わる。
+// 自分でビルドして配る人（フォーク）は、自分の置き場所と自分の鍵（src/update_key.h）に置き換えること。
+constexpr const char* kUpdateUrl = "https://github.com/Ommei/pl-tab5/releases/latest/download/update.json";
 constexpr unsigned kUpdateCheckSec = 24 * 3600;  // 新しい版があるかを自動で確かめる間隔
 
 // ---- 画面 ----

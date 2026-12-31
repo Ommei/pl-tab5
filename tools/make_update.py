@@ -2,9 +2,11 @@
 """Wi-Fi経由の更新で配るファイル（firmware.bin と update.json）を dist/ に作る。
 
 使い方:
+    python tools/make_update.py
     python tools/make_update.py https://example.com/pl-tab5/firmware.bin
 
-引数は、firmware.bin を置く予定のアドレス（https のみ）。
+引数は、firmware.bin を置く予定のアドレス（https のみ）。省くと、src/config.h の kUpdateUrl が
+GitHub のリリースを指しているときに限り、そのリリース（タグは v + 版の名前）のアドレスにする。
 版の番号と名前は src/config.h の kFwVersion / kFwName から読む。
 先に pio run でビルドしておくこと。
 
@@ -26,13 +28,18 @@ MAX_SIZE = 0x640000  # 書き込み先の領域の大きさ
 
 
 def main() -> int:
-    if len(sys.argv) != 2 or not sys.argv[1].startswith("https://"):
-        print(__doc__)
-        return 2
-    url = sys.argv[1]
     config = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
     version = int(re.search(r"kFwVersion\s*=\s*(\d+)", config).group(1))
     name = re.search(r'kFwName\s*=\s*"([^"]+)"', config).group(1)
+    github = re.search(r'kUpdateUrl\s*=\s*"https://github\.com/([^/"]+/[^/"]+)/releases/latest/download/update\.json"', config)
+    if len(sys.argv) == 1 and github:
+        url = f"https://github.com/{github.group(1)}/releases/download/v{name}/firmware.bin"
+    elif len(sys.argv) == 2 and sys.argv[1].startswith("https://"):
+        url = sys.argv[1]
+        github = None
+    else:
+        print(__doc__)
+        return 2
     if not FIRMWARE.exists():
         print(f"ファームウェアがありません。先にビルドしてください: {FIRMWARE}")
         return 1
@@ -70,7 +77,11 @@ def main() -> int:
     print(f"版 {name}（番号 {version}）、{len(data)} バイト")
     print(f"作成: {dist / 'firmware.bin'}")
     print(f"作成: {dist / 'update.json'}")
-    print("firmware.bin を先に置き、update.json を最後に置いてください。")
+    if github:
+        print("公開するとき（2つをまとめて置いてから公開される）:")
+        print(f"  gh release create v{name} dist/firmware.bin dist/update.json --title {name} --notes \"...\"")
+    else:
+        print("firmware.bin を先に置き、update.json を最後に置いてください。")
     return 0
 
 
