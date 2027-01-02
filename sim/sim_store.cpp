@@ -223,6 +223,7 @@ void simLoad(const std::string& sc, const std::string& root) {
         pl::parseJmaForecast(wdoc, 0, jdays) == Status::Ok) {
       const int64_t shift = pl::jstDayOf(static_cast<int64_t>(time(nullptr))) - jdays[0].day;
       for (pl::DayWeather& dw : jdays) dw.day += shift;
+      pl::fillDayTemps(jdays, w.days);
       w.days = jdays;
       wsrc = Src::Jma;
     }

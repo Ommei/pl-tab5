@@ -929,6 +929,32 @@ static void testJma() {
   CHECK(days[1].tminX10.v == 20 && days[1].tmaxX10.v == 90 && days[1].pop.v == 70);
   CHECK(parseJmaForecast(d, 9, days) == Status::FormatError && days.empty());
 
+  {  // 当日の欠けた最高・最低を、予備の値で埋める
+    auto mk = [](int64_t day, int mx, int mn) {
+      DayWeather w;
+      w.day = day;
+      if (mx != 999) w.tmaxX10.set(mx);
+      if (mn != 999) w.tminX10.set(mn);
+      return w;
+    };
+    const std::vector<DayWeather> bk = {mk(10, 83, 12), mk(11, 95, 20)};
+    std::vector<DayWeather> v = {mk(10, 999, 999), mk(11, 100, 30), mk(12, 999, 999)};
+    fillDayTemps(v, bk);
+    CHECK(v[0].tmaxX10.ok && v[0].tmaxX10.v == 83 && v[0].tminX10.ok && v[0].tminX10.v == 12);  // 夕方: 両方とも埋まる
+    CHECK(v[1].tmaxX10.v == 100 && v[1].tminX10.v == 30);  // すでにある値は変えない
+    CHECK(!v[2].tmaxX10.ok && !v[2].tminX10.ok);           // 予備に無い日はそのまま
+    v = {mk(10, 50, 999)};
+    fillDayTemps(v, bk);
+    CHECK(v[0].tmaxX10.v == 50 && v[0].tminX10.ok && v[0].tminX10.v == 12);  // 昼: 最低だけ埋まる
+    v = {mk(10, 10, 999)};
+    fillDayTemps(v, bk);
+    CHECK(!v[0].tminX10.ok);  // 最高より高い最低は入れない
+    v = {mk(10, 999, 90)};
+    fillDayTemps(v, bk);
+    CHECK(!v[0].tmaxX10.ok);  // 最低より低い最高は入れない
+    fillDayTemps(v, {});
+  }
+
   CHECK(jmaToWmo(100) == 0 && jmaToWmo(101) == 2 && jmaToWmo(111) == 2 && jmaToWmo(200) == 3 && jmaToWmo(212) == 3);
   CHECK(jmaToWmo(209) == 45 && jmaToWmo(300) == 61 && jmaToWmo(313) == 61 && jmaToWmo(400) == 71 && jmaToWmo(407) == 71);
   CHECK(jmaToWmo(350) == 95 && jmaToWmo(450) == 95 && jmaToWmo(99) == -1 && jmaToWmo(500) == -1 && jmaToWmo(0) == -1);

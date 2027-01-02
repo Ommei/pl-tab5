@@ -1965,6 +1965,18 @@ Status parseJmaForecast(JsonVariantConst root, int area, std::vector<DayWeather>
   return out.empty() ? Status::FormatError : Status::Ok;
 }
 
+void fillDayTemps(std::vector<DayWeather>& days, const std::vector<DayWeather>& backup) {
+  for (DayWeather& d : days) {
+    for (const DayWeather& b : backup) {
+      if (b.day != d.day) continue;
+      // 別の出どころの値なので、上下が逆になる組み合わせは入れない
+      if (!d.tmaxX10.ok && b.tmaxX10.ok && (!d.tminX10.ok || b.tmaxX10.v > d.tminX10.v)) d.tmaxX10 = b.tmaxX10;
+      if (!d.tminX10.ok && b.tminX10.ok && (!d.tmaxX10.ok || b.tminX10.v < d.tmaxX10.v)) d.tminX10 = b.tminX10;
+      break;
+    }
+  }
+}
+
 }  // namespace pl
 
 // ================================================================ チームの画面

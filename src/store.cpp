@@ -1281,6 +1281,7 @@ bool fetchWeather() {
   if (city != gCity) return false;  // 取得中に地域が変わった。前の地域の結果は捨てる
   if (js == Status::Ok) {
     if (st != Status::Ok) w = pl::Weather{};  // 今の気温などは「--」になるが、予報は出せる
+    pl::fillDayTemps(days, w.days);  // 当日の最高・最低は、気象庁の発表から時間とともに無くなる
     w.days = std::move(days);
     commit(&AppData::weather, Status::Ok, jhttp, std::move(w), Src::Jma, false, cfg::kWeatherStaleSec);
     return st == Status::Ok;

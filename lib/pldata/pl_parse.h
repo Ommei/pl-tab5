@@ -64,6 +64,9 @@ std::string jmaForecastUrl(int city);
 void filterJmaForecast(JsonDocument& f);
 // area: その都市が入る地域の順番。日が1つも読めなければ FormatError。天気コードは Open-Meteo と同じ番号（WMO）に直して入れる。
 Status parseJmaForecast(JsonVariantConst root, int area, std::vector<DayWeather>& out);
+// 気象庁の発表は、当日の最低が朝の発表から、最高も夕方の発表から無くなる。
+// 欠けている最高・最低を、同じ日の backup（Open-Meteo）の値で埋める
+void fillDayTemps(std::vector<DayWeather>& days, const std::vector<DayWeather>& backup);
 int jmaToWmo(int jmaCode);  // 気象庁の天気コード（100〜450）を、絵にする単位の番号に直す。分からなければ -1
 
 // ---- ファームウェアの更新 ----

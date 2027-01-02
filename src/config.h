@@ -42,8 +42,8 @@ constexpr unsigned kLiveStaleSec = 180;  // これより古いライブ情報は
 
 // ---- ファームウェアの更新（Wi-Fi経由）----
 // 版を上げるときは kFwVersion を1つ増やし、kFwName を書き換える。手順は docs/update.md。
-constexpr int kFwVersion = 3;
-constexpr const char* kFwName = "1.0.2";
+constexpr int kFwVersion = 4;
+constexpr const char* kFwName = "1.0.3";
 // 更新情報（JSON）の置き場所。https のみ。空にすると更新機能は「未設定」と表示して何もしない。
 // GitHub のリリースの「最新版」を指す。新しいリリースを公開すると、ここが自動でその版に切り替わる。
 // 自分でビルドして配る人（フォーク）は、自分の置き場所と自分の鍵（src/update_key.h）に置き換えること。
