@@ -2580,7 +2580,7 @@ void openKeys(const std::string& ssid, bool forSsid) {
   gKbText.clear();
   gKbMsg.clear();
   gKbLayer = 0;
-  gKbShow = forSsid;  // ネットワーク名は隠す必要が無い
+  gKbShow = true;  // 打ち間違いに気づけるよう、パスワードも初めは表示する（「文字を隠す」で伏せられる）
 }
 
 // ---- 初期化 ----（確認の画面を挟む。押し間違いで消えないよう、実行のボタンは色を変えて離して置く）
