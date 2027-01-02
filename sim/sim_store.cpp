@@ -354,19 +354,6 @@ void simLoad(const std::string& sc, const std::string& root) {
     for (int i = 0; r == Status::Ok && i < 3; ++i) {
       rps.push_back(rp);
       if (rps.back().utc.ok) rps.back().utc.v -= i * 7 * 86400;
-      // いちばん新しい試合には、試合中の記録がある想定にする（3分おき。支配率とパスが再生位置で変わる）
-      if (i == 0)
-        for (int t = 180; t <= 5700; t += 180) {
-          pl::StatSnap sn;
-          sn.t = t;
-          sn.possH = 300 + (t / 180) % 7 * 10;
-          sn.possA = 1000 - sn.possH;
-          sn.passH = t / 19;
-          sn.passA = t / 10;
-          sn.accH = sn.passH * 78 / 100;
-          sn.accA = sn.passA * 86 / 100;
-          rps.back().snaps.push_back(sn);
-        }
     }
     put(gData.replays, r, std::move(rps), Src::Espn, false);
   }

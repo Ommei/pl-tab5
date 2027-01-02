@@ -138,14 +138,6 @@ void filterEspnRecap(JsonDocument& f);
 // 同じ出来事が2回入っていることがあるので、IDで1つにまとめる。座標が範囲外の出来事は、位置なしとして扱う。
 Status parseEspnReplay(JsonVariantConst root, const std::string& teamEspnId, MatchReplay& out);
 
-// ---- 試合中のスタッツの記録 ----
-// 試合中の時計の表示（例: 67'、45'+2'）を、試合内の秒にする。読めなければ -1
-int clockSec(const std::string& displayClock);
-// その時点のスタッツを、保存用の1行にする（改行つき）。支配率かパスが読めていなければ空
-std::string snapLine(int t, const MatchStats& s);
-// 保存してある1行を読む。形が違う、値が範囲外なら false
-bool parseSnapLine(const char* line, StatSnap& out);
-
 // ---- 選手データの保存（本体内蔵のCSVファイル）----
 // 変わりにくい項目（ID、名前、背番号、ポジション、国籍、生年月日）をCSVにする。年齢は保存しない。
 //   1行目: #pl-tab5-roster,1,<チームの名前>,<保存した日（日本時間の通算日）>

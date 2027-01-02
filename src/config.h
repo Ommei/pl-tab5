@@ -19,7 +19,6 @@ constexpr unsigned kMatchesSec = 1800;
 constexpr unsigned kMatchesLiveSec = 300;
 constexpr unsigned kMatchesFullSec = 6 * 3600;  // シーズン全体の日程を取り直す間隔（ふだんは直近だけを取る）
 constexpr unsigned kLiveSec = 300;
-constexpr unsigned kSnapSec = 170;         // 試合中にスタッツを記録する間隔（約3分）
 constexpr unsigned kReplayPreSec = 3 * 3600;  // 全チームのリプレイ用の試合を、取り直して回る間隔
 constexpr unsigned kRecapFreshSec = 600;  // 終わった直後の試合の詳細を、取り直すまでの時間
 constexpr unsigned kLiveActiveSec = 30;  // 試合中と試合開始の15分前から
@@ -42,8 +41,8 @@ constexpr unsigned kLiveStaleSec = 180;  // これより古いライブ情報は
 
 // ---- ファームウェアの更新（Wi-Fi経由）----
 // 版を上げるときは kFwVersion を1つ増やし、kFwName を書き換える。手順は docs/update.md。
-constexpr int kFwVersion = 4;
-constexpr const char* kFwName = "1.0.3";
+constexpr int kFwVersion = 5;
+constexpr const char* kFwName = "1.0.4";
 // 更新情報（JSON）の置き場所。https のみ。空にすると更新機能は「未設定」と表示して何もしない。
 // GitHub のリリースの「最新版」を指す。新しいリリースを公開すると、ここが自動でその版に切り替わる。
 // 自分でビルドして配る人（フォーク）は、自分の置き場所と自分の鍵（src/update_key.h）に置き換えること。

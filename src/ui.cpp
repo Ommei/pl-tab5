@@ -4138,40 +4138,20 @@ void rpPanel(const pl::MatchReplay& m, bool barsOnly = false) {
   };
   auto num = [](const OStr& o) { return o.ok ? atof(o.v.c_str()) : 0.0; };
 
-  // 支配率とパス。試合中に本体が記録していれば、再生位置の時点の値を出す（最後まで行ったら最終の値）。
-  // 記録が無い試合は、試合全体の値を出す
+  // 支配率とパスは、試合全体の値を出す（データ元に途中経過が無い）
   struct Now {
     bool ok[2] = {false, false};
     double poss[2] = {0, 0}, pass[2] = {0, 0}, acc[2] = {0, 0};
   } v;
-  const bool rec = !m.snaps.empty();
-  const pl::StatSnap* sn = nullptr;
-  if (rec && !gRp.endMs)
-    for (const pl::StatSnap& x : m.snaps)
-      if (static_cast<float>(x.t) <= gRp.t) sn = &x;
   double passTop = 1;
   for (int side = 0; side < 2; ++side) {
     const OStr* st = side == 0 ? m.homeStat : m.awayStat;
-    passTop = std::max(passTop, num(st[4]));
+    v.ok[side] = st[0].ok && st[4].ok && st[5].ok;
+    v.poss[side] = num(st[0]);
+    v.pass[side] = num(st[4]);
+    v.acc[side] = num(st[5]);
+    passTop = std::max(passTop, v.pass[side]);
   }
-  if (sn) {
-    v.ok[0] = v.ok[1] = true;
-    v.poss[0] = sn->possH / 10.0;
-    v.poss[1] = sn->possA / 10.0;
-    v.pass[0] = sn->passH;
-    v.pass[1] = sn->passA;
-    v.acc[0] = sn->accH;
-    v.acc[1] = sn->accA;
-  } else if (!rec || gRp.endMs) {
-    for (int side = 0; side < 2; ++side) {
-      const OStr* st = side == 0 ? m.homeStat : m.awayStat;
-      v.ok[side] = st[0].ok && st[4].ok && st[5].ok;
-      v.poss[side] = num(st[0]);
-      v.pass[side] = num(st[4]);
-      v.acc[side] = num(st[5]);
-    }
-  }  // 記録はあるが、最初の記録より前: まだ値が無い（「--」）
-  passTop = std::max(passTop, std::max(v.pass[0], v.pass[1]));
   auto pct1 = [](double x) {
     char b[16];
     snprintf(b, sizeof b, "%.1f%%", x);
@@ -4185,10 +4165,10 @@ void rpPanel(const pl::MatchReplay& m, bool barsOnly = false) {
     if (m.home.ok) text(m.home.v, RP_SX + 62, P + 28, B12, rpColor(m, 0));
     if (m.away.ok) text(m.away.v, RP_SX + RP_SW - 62, P + 28, B12, rpColor(m, 1), Datum::middle_right);
     text("スタッツ", cx, P + 28, J20, C_DIM, Datum::middle_center);
-    // 支配率とパスの囲み。再生位置までの値か、試合全体の値かを左上に書く
+    // 支配率とパスの囲み
     g->fillRect(RP_SX + 10, P + 54, RP_SW - 20, 146, mix(C_CARD, C_CARD2, 55));
     g->fillRect(RP_SX + 10, P + 54, 4, 146, C_ACCENT);
-    text(rec ? "試合中の記録（再生位置まで）" : "試合全体", RP_SX + 24, P + 68, J20, C_DIM);
+    text("試合全体", RP_SX + 24, P + 68, J20, C_DIM);
   }
   {
     // 支配率: 大きな数字と、両チームで分け合う太い棒

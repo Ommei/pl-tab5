@@ -1249,29 +1249,6 @@ static void testCorner() {
   }
 }
 
-static void testSnaps() {
-  std::printf("[試合中のスタッツの記録]\n");
-  CHECK(clockSec("67'") == 67 * 60 && clockSec("45'+2'") == 47 * 60 && clockSec("0'") == 0);
-  CHECK(clockSec("") == -1 && clockSec("HT") == -1 && clockSec("999'") == -1 && clockSec("-3'") == -1);
-  MatchStats s;
-  CHECK(snapLine(600, s).empty());  // 値が無ければ記録しない
-  s.homeStat[0].set("58.9");
-  s.awayStat[0].set("41.1");
-  s.homeStat[4].set("120");
-  s.awayStat[4].set("80");
-  s.homeStat[5].set("100");
-  s.awayStat[5].set("60");
-  const std::string line = snapLine(600, s);
-  CHECK(line == "600 589 411 120 80 100 60\n");
-  CHECK(snapLine(-1, s).empty());
-  StatSnap x;
-  CHECK(parseSnapLine(line.c_str(), x) && x.t == 600 && x.possH == 589 && x.possA == 411 && x.passH == 120 && x.accA == 60);
-  // 壊れた行は受け付けない
-  CHECK(!parseSnapLine("", x) && !parseSnapLine(nullptr, x) && !parseSnapLine("600 589 411 120", x));
-  CHECK(!parseSnapLine("600 5890 411 120 80 100 60", x) && !parseSnapLine("600 589 411 120 80 200 60", x));
-  CHECK(!parseSnapLine("-5 589 411 120 80 100 60", x) && !parseSnapLine("abc", x));
-}
-
 static void testReplay() {
   JsonDocument d;
   MatchReplay r;
@@ -1384,7 +1361,6 @@ int main(int argc, char** argv) {
   testBroken();
   testTeamView();
   testReplay();
-  testSnaps();
   testCorner();
   std::printf("\n%d 件の確認のうち %d 件が失敗\n", gCheck, gFail);
   return gFail ? 1 : 0;

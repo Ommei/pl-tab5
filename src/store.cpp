@@ -80,7 +80,6 @@ Due dTeams, dStand, dMatches, dLive, dRoster, dStats, dLogoRetry, dUpdate, dWeat
 uint32_t gFullMatchesAt[pl::kLeagueCount] = {};  // 裏での更新で、そのリーグのシーズン全体の日程を最後に取った時刻（millis。0 はまだ）
 int gPrefetchNext = 0;  // 次に裏で更新するリーグ
 int gRosterFav = -1, gStatsFav = -1, gViewFav = -1;
-uint32_t gSnapNext = 0;  // 試合中のスタッツを、次に記録する時刻（millis）
 uint32_t gViewTry = 0;  // 試合直後のリプレイを、次に取りに行ってよい時刻（millis）
 std::vector<pl::FplTeam> gFplTeams;  // 取得タスクだけが使う
 
@@ -822,8 +821,6 @@ Status summaryGet(const std::string& eventId, void (*filter)(JsonDocument&), Jso
   return cachedGet(url, filter, doc, http, maxAgeSec, fromNet);
 }
 
-void loadSnaps(const std::string& eventId, std::vector<pl::StatSnap>& out);
-
 // あるチームの直近の試合のリプレイ（新しい順に最大3試合）。sheet を渡すと、いちばん新しい試合の先発の並びも読む。
 // 戻り値はリプレイの成否。sheetSt には先発の並びの成否が入る
 // each: 1試合読めるたびに呼ぶ（そこまでの分を先に画面へ出すのに使う）
@@ -852,7 +849,6 @@ Status fetchReplays(const std::string& espnId, JsonDocument& doc, int& http, std
       if (s != Status::Ok) break;  // いちばん新しい試合が取れないなら、古い試合だけを出さない
     }
     if (ps == Status::Ok) {
-      loadSnaps(ids[i], r.snaps);  // 試合中に記録しておいた、支配率とパスの途中経過
       replays.push_back(std::move(r));
       if (each && i + 1 < ids.size()) each(replays);
     }
@@ -989,62 +985,6 @@ bool fetchTeamView(const std::string& espnId) {
   commit(&AppData::replays, rs, http, std::move(replays), Src::Espn, false);
   commit(&AppData::h2h, hs, hh, std::move(h2h), Src::Espn, false);
   return st == Status::Ok && hs == Status::Ok;
-}
-
-// ---- 試合中のスタッツの記録 ----（支配率とパスは、データ元に途中経過が無い。試合中に数分おきに取って、SDカードに足していく）
-const char* const kSdSnapDir = "/pl-tab5/snaps";
-String snapPath(const std::string& eventId) { return String(kSdSnapDir) + "/" + eventId.c_str() + ".txt"; }
-
-// 保存してある記録を読む（時刻順。無ければ空）
-void loadSnaps(const std::string& eventId, std::vector<pl::StatSnap>& out) {
-  out.clear();
-  if (!gSdOk || eventId.empty()) return;
-  if (!SD.exists(snapPath(eventId))) return;  // 記録が無い試合（本体が動いていなかった、お気に入り以外）
-  File f = SD.open(snapPath(eventId), FILE_READ);
-  if (!f) return;
-  while (f.available() && out.size() < pl::kMaxSnaps) {
-    const String line = f.readStringUntil('\n');
-    pl::StatSnap x;
-    if (pl::parseSnapLine(line.c_str(), x) && (out.empty() || x.t > out.back().t)) out.push_back(x);
-  }
-  f.close();
-}
-
-// お気に入りチームが試合中なら、いまのスタッツを1行足す
-std::string gSnapId;  // 最後に記録した試合と、その時刻
-int gSnapT = -1;
-void recordSnap(const std::string& espnId) {
-  if (!gSdOk || espnId.empty()) return;
-  std::string id;
-  int t = -1;
-  {
-    std::lock_guard<std::mutex> lk(gMu);
-    for (const pl::LiveMatch& m : gData.live.data) {
-      if (!m.state.ok || m.state.v != "in" || m.id.empty()) continue;
-      if (m.homeEspnId != espnId && m.awayEspnId != espnId) continue;
-      if (m.detail.ok && m.detail.v == "HT") continue;  // ハーフタイムは変わらないので記録しない
-      id = m.id;
-      t = m.clock.ok ? pl::clockSec(m.clock.v) : -1;
-    }
-  }
-  if (id.empty() || t < 0) return;
-  if (id == gSnapId && t <= gSnapT) return;  // 時計が進んでいない
-  JsonDocument doc;
-  int http = 0;
-  pl::MatchStats s;
-  if (espnGet(String("/summary?event=") + id.c_str(), pl::filterEspnSummary, doc, http, false) != Status::Ok) return;
-  if (pl::parseEspnSummary(doc, s) != Status::Ok) return;
-  const std::string line = pl::snapLine(t, s);
-  if (line.empty()) return;
-  SD.mkdir(kSdDir);
-  SD.mkdir(kSdSnapDir);
-  File f = SD.open(snapPath(id), FILE_APPEND);
-  if (!f) return;
-  f.print(line.c_str());
-  f.close();
-  gSnapId = id;
-  gSnapT = t;
-  log_i("スタッツを記録: 試合 %s %d秒", id.c_str(), t);
 }
 
 // お気に入りチームのきょうの試合が終わっているのに、リプレイがまだその試合になっていないか
@@ -1840,10 +1780,6 @@ void worker(void*) {
       if (fav != gViewFav || (dTeamView.due() && !active)) {
         gViewFav = fav;
         dTeamView.in(fetchTeamView(favEspnId()) ? cfg::kTeamViewSec : cfg::kRetrySec * 5);
-      } else if (active && static_cast<int32_t>(millis() - gSnapNext) >= 0) {
-        // 試合中: 約3分おきにスタッツを記録する（リプレイで、支配率とパスを再生位置に合わせて出すため）
-        gSnapNext = millis() + cfg::kSnapSec * 1000UL;
-        recordSnap(favEspnId());
       } else if (static_cast<int32_t>(millis() - gViewTry) >= 0 && replayBehind(favEspnId())) {
         // 試合が終わったら、30分ごとの更新を待たずにリプレイを取りに行く（新しい試合に替わるまで、2分おきに試す）
         gViewTry = millis() + 120000UL;

@@ -210,15 +210,6 @@ struct StatDef {
 constexpr int kStatCount = 11;
 extern const StatDef kStatDefs[kStatCount];
 
-// 試合中に本体が記録した、その時点のスタッツ（支配率とパス。データ元には途中経過が無いので、自分で取っておく）
-struct StatSnap {
-  int t = 0;                  // 試合内の秒（リプレイの再生位置と同じ目盛り）
-  int possH = 0, possA = 0;   // 支配率（10倍）
-  int passH = 0, passA = 0;   // パス
-  int accH = 0, accA = 0;     // 成功したパス
-};
-constexpr size_t kMaxSnaps = 64;
-
 struct MatchReplay {
   std::string teamEspnId;  // どのチームの直近の試合として取ったか
   std::string homeEspnId, awayEspnId;
@@ -230,7 +221,6 @@ struct MatchReplay {
   std::vector<Play> plays;  // 時刻順
   TeamSheet sheets[2];      // 両チームの先発と並び（0=ホーム、1=アウェー）。読めなかった側は空
   OStr homeStat[kStatCount], awayStat[kStatCount];  // 試合全体のスタッツ（支配率、パスなど）。取れなかった項目は ok=false
-  std::vector<StatSnap> snaps;  // 試合中の記録（時刻順）。本体が動いていなかった試合では空
 };
 constexpr size_t kMaxReplays = 3;  // リプレイで選べる試合の数（新しい順）
 constexpr size_t kMaxPlays = 220;

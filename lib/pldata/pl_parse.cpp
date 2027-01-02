@@ -2504,36 +2504,3 @@ Status parseEspnReplay(JsonVariantConst root, const std::string& teamEspnId, Mat
 }
 
 }  // namespace pl
-
-// ================================================================ 試合中のスタッツの記録
-namespace pl {
-
-int clockSec(const std::string& c) {
-  int base = 0, add = 0;
-  const int n = std::sscanf(c.c_str(), "%3d'+%2d", &base, &add);
-  if (n < 1 || base < 0 || base > 130 || add < 0 || add > 30) return -1;
-  if (n < 2) add = 0;
-  return (base + add) * 60;
-}
-
-std::string snapLine(int t, const MatchStats& s) {
-  const OStr *ph = &s.homeStat[0], *pa = &s.awayStat[0], *nh = &s.homeStat[4], *na = &s.awayStat[4], *ah = &s.homeStat[5], *aa = &s.awayStat[5];
-  if (t < 0 || !ph->ok || !pa->ok || !nh->ok || !na->ok || !ah->ok || !aa->ok) return "";
-  char b[96];
-  std::snprintf(b, sizeof b, "%d %d %d %d %d %d %d\n", t, static_cast<int>(std::atof(ph->v.c_str()) * 10 + 0.5),
-                static_cast<int>(std::atof(pa->v.c_str()) * 10 + 0.5), std::atoi(nh->v.c_str()), std::atoi(na->v.c_str()),
-                std::atoi(ah->v.c_str()), std::atoi(aa->v.c_str()));
-  return b;
-}
-
-bool parseSnapLine(const char* line, StatSnap& o) {
-  if (!line) return false;
-  StatSnap x;
-  if (std::sscanf(line, "%d %d %d %d %d %d %d", &x.t, &x.possH, &x.possA, &x.passH, &x.passA, &x.accH, &x.accA) != 7) return false;
-  if (x.t < 0 || x.t > 4 * 3600 || x.possH < 0 || x.possH > 1000 || x.possA < 0 || x.possA > 1000) return false;
-  if (x.passH < 0 || x.passH > 5000 || x.passA < 0 || x.passA > 5000 || x.accH < 0 || x.accH > x.passH || x.accA < 0 || x.accA > x.passA) return false;
-  o = x;
-  return true;
-}
-
-}  // namespace pl
